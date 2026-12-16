@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order reservations</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root { color-scheme: light dark; --bg: #ffffff; --ink: #1f2328; --muted: #59636e; --edge: #59636e; --box: #8c959f; --group: #d1d9e0; --groupfill: #f6f8fa; --accent: #0969da; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0d1117; --ink: #f0f6fc; --muted: #9198a1; --edge: #9198a1; --box: #656c76; --group: #3d444d; --groupfill: #151b23; --accent: #4493f8; } }
+html, body { margin: 0; background: var(--bg); }
+main { max-width: 780px; margin: 0 auto; }
+svg { display: block; width: 100%; height: auto; }
+text { font-family: "IBM Plex Sans", system-ui, sans-serif; fill: var(--ink); }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.muted { fill: var(--muted); }
+.accent-text { fill: var(--accent); }
+.bg, .halo { fill: var(--bg); }
+.node { fill: var(--bg); stroke-width: 1.25; }
+.node.box { stroke: var(--box); }
+.node.accent { stroke: var(--accent); stroke-width: 2; }
+.group { fill: var(--groupfill); stroke: var(--group); }
+.boundary { fill: none; stroke: var(--box); stroke-dasharray: 6 6; }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.edge.accent { stroke: var(--accent); stroke-width: 2; }
+.edge.dashed { stroke-dasharray: 6 5; }
+.lifeline { fill: none; stroke: var(--group); stroke-dasharray: 4 5; }
+.tip { fill: var(--edge); }
+.tip-accent { fill: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 290" role="img" aria-labelledby="diagram-title diagram-desc">
+<title id="diagram-title">Order reservations</title>
+<desc id="diagram-desc">The reservation check either rejects the order or reserves collateral. A confirmed fill releases the filled portion. A release call frees the remaining reservation.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="tip" d="M0,0 L10,5 L0,10 Z"/></marker>
+<marker id="arrow-accent" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="tip-accent" d="M0,0 L10,5 L0,10 Z"/></marker>
+</defs>
+<rect class="bg" width="780" height="290"/>
+<rect class="node box" x="20" y="94" width="150" height="48" rx="6"/>
+<text x="95" y="123" font-size="16" class="mono" text-anchor="middle" font-weight="600">risk_reserve</text>
+<rect class="node box" x="295" y="24" width="165" height="48" rx="6"/>
+<text x="377.5" y="53" font-size="16" text-anchor="middle" font-weight="600">Order rejected</text>
+<rect class="node accent" x="295" y="164" width="165" height="48" rx="6"/>
+<text x="377.5" y="193" font-size="16" text-anchor="middle" font-weight="600">Reserved</text>
+<rect class="node box" x="610" y="100" width="155" height="48" rx="6"/>
+<text x="687.5" y="129" font-size="16" class="mono" text-anchor="middle" font-weight="600">risk_fill</text>
+<rect class="node box" x="610" y="226" width="155" height="48" rx="6"/>
+<text x="687.5" y="255" font-size="16" class="mono" text-anchor="middle" font-weight="600">risk_release</text>
+<path class="edge dashed" d="M170,106 L218,106 L218,48 L295,48" marker-end="url(#arrow)"/>
+<rect class="halo" x="221.14" y="27" width="70.72" height="19"/>
+<text x="256.5" y="40" font-size="14" class="label" text-anchor="middle">Rejected</text>
+<path class="edge accent" d="M170,130 L218,130 L218,188 L295,188" marker-end="url(#arrow-accent)"/>
+<rect class="halo" x="221.14" y="167" width="70.72" height="19"/>
+<text x="256.5" y="180" font-size="14" class="label accent-text" text-anchor="middle">Approved</text>
+<path class="edge" d="M460,176 L530,176 L530,124 L610,124" marker-end="url(#arrow)"/>
+<rect class="halo" x="550.32" y="103" width="39.36" height="19"/>
+<text x="570" y="116" font-size="14" class="label" text-anchor="middle">Fill</text>
+<path class="edge" d="M460,200 L530,200 L530,250 L610,250" marker-end="url(#arrow)"/>
+<rect class="halo" x="538.56" y="229" width="62.88" height="19"/>
+<text x="570" y="242" font-size="14" class="label" text-anchor="middle">Release</text>
+</svg>
+</main>
+<script type="application/json" id="diagram-spec">
+{
+  "title": "Order reservations",
+  "desc": "The reservation check either rejects the order or reserves collateral. A confirmed fill releases the filled portion. A release call frees the remaining reservation.",
+  "width": 780,
+  "nodes": [
+    {
+      "id": "check",
+      "x": 20,
+      "y": 94,
+      "w": 150,
+      "h": 48,
+      "title": "risk_reserve",
+      "center": true,
+      "mono_title": true
+    },
+    {
+      "id": "reject",
+      "x": 295,
+      "y": 24,
+      "w": 165,
+      "h": 48,
+      "title": "Order rejected",
+      "center": true
+    },
+    {
+      "id": "reserved",
+      "x": 295,
+      "y": 164,
+      "w": 165,
+      "h": 48,
+      "title": "Reserved",
+      "center": true,
+      "accent": true
+    },
+    {
+      "id": "fill",
+      "x": 610,
+      "y": 100,
+      "w": 155,
+      "h": 48,
+      "title": "risk_fill",
+      "center": true,
+      "mono_title": true
+    },
+    {
+      "id": "release",
+      "x": 610,
+      "y": 226,
+      "w": 155,
+      "h": 48,
+      "title": "risk_release",
+      "center": true,
+      "mono_title": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "check.r@0.25",
+      "to": "reject.l",
+      "label": "Rejected",
+      "dashed": true,
+      "via": [
+        [
+          218,
+          106
+        ],
+        [
+          218,
+          48
+        ]
+      ]
+    },
+    {
+      "from": "check.r@0.75",
+      "to": "reserved.l",
+      "label": "Approved",
+      "accent": true,
+      "via": [
+        [
+          218,
+          130
+        ],
+        [
+          218,
+          188
+        ]
+      ]
+    },
+    {
+      "from": "reserved.r@0.25",
+      "to": "fill.l",
+      "label": "Fill",
+      "via": [
+        [
+          530,
+          176
+        ],
+        [
+          530,
+          124
+        ]
+      ]
+    },
+    {
+      "from": "reserved.r@0.75",
+      "to": "release.l",
+      "label": "Release",
+      "via": [
+        [
+          530,
+          200
+        ],
+        [
+          530,
+          250
+        ]
+      ]
+    }
+  ]
+}
+</script>
+</body>
+</html>
