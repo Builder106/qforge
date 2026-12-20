@@ -1,91 +1,68 @@
-# JOURNAL — qforge
+# JOURNAL: qforge
 
-> Dated log of decisions, pivots, incidents, and quotes. Add entries as
-> things happen — retrospectives need this raw material to land.
-> Reverse-chronological; one paragraph max per entry.
+> random notes on decisions, pivots, bugs, and whatever else is worth remembering later.
+> newest stuff at the top.
 
-## 2026-11-07: Account-scoped deterministic risk reservations #feature #milestone #decision
+## 2026-11-07: added per-account deterministic risk reservations #feature #milestone #decision
 
-Implemented the Risk Limit Engine as a bounded, single-writer C99 component for each account/instrument. It uses the L3 book's integer tick units and has a C++17-compatible API. Gateways reserve before routing, then reconcile fills and confirmed cancellations; historical feed replay remains account-agnostic. The model reserves gross pending exposure and adverse execution losses and checks each side's position separately, without portfolio offsets. Configurable initial/maintenance basis-point margin, mark-to-market equity and a kill switch enforce pre-trade limits without floating-point arithmetic or hot-path allocation; checked overflow blocks new orders. Closing orders use the same controls. Exchange-specific margin, portfolio netting and liquidation remain outside this milestone.
+built a bounded, single-writer Risk Limit Engine in C99 (with a C++17 API) scoped per account and instrument in the L3 book's integer tick units. gateways reserve exposure before sending an order and reconcile after fills or cancels, historical feed replay stays account-agnostic.
 
-## 2026-11-06: Enable POSIX.1-2008 and Darwin macros for pcap parser #fix
+it reserves gross pending exposure and adverse execution losses, checks each side separately with no portfolio offsets, and supports initial/maintenance margin in basis points alongside mark-to-market equity and a kill switch, all with zero floats or hot-path allocs. overflow blocks new orders and closing orders go through the same checks, portfolio netting and liquidation are for later.
 
-Apple Clang could not see C99 `snprintf` in `<stdio.h>` because `src/pcap_parser.c` defined `_POSIX_C_SOURCE 199309L`. Changed it to `_POSIX_C_SOURCE 200809L` and added `_DARWIN_C_SOURCE`. That keeps `clock_gettime`, `nanosleep`, and `snprintf` visible on macOS and Linux without implicit declaration errors.
+## 2026-11-06: bumped POSIX and Darwin macros so pcap_parser builds on Apple Clang #fix
 
-## 2026-11-06: Mark unused endian helpers with unused attribute for Clang #fix
+Apple Clang couldn't find C99 `snprintf` in `<stdio.h>` because `src/pcap_parser.c` defined `_POSIX_C_SOURCE 199309L`. bumped it to `200809L` and added `_DARWIN_C_SOURCE` so `clock_gettime`, `nanosleep`, and `snprintf` build cleanly on both macOS and Linux.
 
-Clang's strict `-Werror` build flagged unused static inline byte-swap and endian helpers in `src/pcap_parser.c`: `pcap_be16`, `pcap_be32`, `pcap_be64`, `pcap_le16`, `pcap_le64`, and `pcap_read_le64`. Added `PCAP_UNUSED` (`__attribute__((unused))` under GCC/Clang) to those helpers so they compile without warnings across the toolchains.
+## 2026-11-06: fixed 32-bit wraparound in the AVX2 batch matcher #fix #perf
 
-## 2026-11-06: Implement saturating unsigned prefix sums for AVX2 matching kernel #fix #perf
+AVX2 batch matcher in `src/simd_match.c` used `_mm_add_epi32` for prefix sums, so once maker quantities passed 4B they wrapped modulo $2^{32}$ and broke `test_simd_batch_matching_overflow` :/ added `mm_qadd_epu32` for unsigned saturating addition via vector minimums and an overflow mask, matching ARM NEON's `vqaddq_u32`.
 
-The AVX2 batch matcher in `src/simd_match.c` used `_mm_add_epi32` for prefix sums. Maker quantities above 4B wrapped modulo $2^{32}$ and failed `test_simd_batch_matching_overflow`. Added `mm_qadd_epu32` for unsigned saturating addition using vector minimums and an overflow mask, matching ARM NEON's `vqaddq_u32`.
+## 2026-11-06: built a nanosecond PCAP parser and exchange feed replayer #feature #milestone #decision
 
-## 2026-11-06: Nanosecond PCAP binary parser and exchange feed replay engine #feature #milestone #decision
+wrote a zero-dependency C99/C++17 PCAP parser and packet replayer for testing exchange feeds and backtests. zero-copy decoders handle Ethernet II, nested VLANs, IPv4 + CIDR filters, UDP, TCP, NASDAQ ITCH 5.0, MoldUDP64, and QForge Native Packet Protocol (QFP), with RAII wrappers on the C++ side.
 
-Implemented a zero-dependency PCAP binary capture parser and nanosecond packet replay engine in C99 and C++17 for exchange feed testing and quantitative backtesting. Built zero-copy decoders for Layer 2 (Ethernet II, IEEE 802.1Q VLAN unnesting), Layer 3 (IPv4 header parsing and CIDR subnet filtering), and Layer 4 (UDP, TCP), alongside market data protocol decoders for NASDAQ TotalView-ITCH 5.0 ('A', 'F', 'E', 'C', 'X', 'D', 'U', 'P'), MoldUDP64 multicast sessions, and QForge Native Packet Protocol (QFP). Designed `pcap_replayer_t` supporting As-Fast-As-Possible (AFAP) line-rate replay (~11.5M packets/sec, 7.16 Gbps throughput, 87ns latency) as well as cycle-accurate nanosecond paced playback with hybrid OS sleep and spin-wait timing. Integrated direct order ingestion into the L3 Limit Order Book (`pcap_feed_apply_to_book`) at ~3.87M orders/sec end-to-end, with modern C++17 RAII wrappers (`qforge::PcapReader`, `qforge::PcapWriter`, `qforge::FeedReplayer`) and zero memory leaks under AddressSanitizer across 95 unit tests.
+`pcap_replayer_t` can either blast packets as fast as possible (~11.5M pkt/s, 7.16 Gbps, 87ns latency) or pace them at nanosecond intervals via OS sleep and spin-waiting. end-to-end `pcap_feed_apply_to_book` hit ~3.87M orders/sec :)
 
-## 2026-11-06: Vectorized SIMD matching engine with sub-microsecond execution latency #feature #milestone #decision
+## 2026-11-06: added SIMD batch matching with sub-microsecond latency #feature #milestone #decision
 
-Vectorized the L3 Limit Order Book matching path using SIMD instructions across ARM NEON (128-bit), x86 AVX2 (256-bit) / SSE4.2 (128-bit), and portable C99 auto-vectorized fallbacks. Implemented `lob_simd_match_batch_u32` for branchless order execution using saturating prefix sums (`vqaddq_u32`), shifted budget subtraction (`vqsubq_u32`), and vector minimums (`vminq_u32`), achieving ~988M orders evaluated/second at 1.01ns/order (4.0ns per 4-order batch). Added vectorized 64-bit price crossing filters (`lob_simd_compare_prices_u64`) and parallel volume accumulation (`lob_simd_accumulate_volume_u64`) for accelerated Fill-Or-Kill (FOK) pre-trade verification. Verified zero memory leaks under AddressSanitizer and UndefinedBehaviorSanitizer across 87 unit tests and C++17 wrappers.
+implemented SIMD matching paths for the L3 book targeting ARM NEON, x86 AVX2, and SSE4.2, with portable C99 fallbacks. `lob_simd_match_batch_u32` runs branchless execution via saturating prefix sums (`vqaddq_u32`), shifted budget subtraction (`vqsubq_u32`), and vector minimums (`vminq_u32`), evaluating ~988M orders/sec (~1.01ns/order) :D
 
-## 2026-11-06: Lock-free cache-aligned L3 limit order book in C/C++ #feature #milestone #decision
+Fill-Or-Kill checks also got 64-bit price crossing filters (`lob_simd_compare_prices_u64`) and parallel volume accumulation (`lob_simd_accumulate_volume_u64`).
 
-Implemented a Level 3 (Market-By-Order) limit order book with sub-microsecond matching latency in C99/C11 and C++17. Designed `lob_order_t` and `lob_price_level_t` with explicit 64-byte cache line alignment (`LOB_ALIGNED(64)`) to prevent false sharing, backed by pre-allocated memory arenas with 64-bit tagged lock-free Treiber stacks for O(1) allocation and ABA safety. Added Dmitry Vyukov's MPMC bounded lock-free queue for thread-safe gateway order ingestion, backward-shift open addressing for O(1) order lookup and deletion, and a modern C++17 RAII wrapper (`qforge::LimitOrderBook`). Benchmarked at 6.6M+ order insertions/sec (150ns latency), 6.5M+ cancellations/sec, and 72M+ lock-free queue operations/sec with zero memory leaks across AddressSanitizer and UndefinedBehaviorSanitizer.
+## 2026-11-06: built a lock-free cache-aligned L3 limit order book in C/C++ #feature #milestone #decision
 
-## 2026-10-27: Allow stable multi-digit action majors #ci #decision
+built a Level 3 market-by-order book in C99/C11 with a C++17 wrapper (`qforge::LimitOrderBook`), keeping `lob_order_t` and `lob_price_level_t` 64-byte aligned to avoid false sharing.
 
-QForge uses `mymindstorm/setup-emsdk@v16`, the newest stable major tag. The fleet policy now accepts multi-digit majors and does not require an older tag to keep the version to one digit.
+pre-allocated arenas use 64-bit tagged lock-free Treiber stacks for O(1) allocs without ABA bugs, order lookup and deletion use backward-shift open addressing, and gateway ingestion uses Dmitry Vyukov's bounded lock-free MPMC queue. benchmarks hit 6.6M+ insertions/sec (150ns), 6.5M+ cancellations/sec, and 72M+ queue ops/sec.
 
-## 2026-10-23: Make deprecated C declarations fatal in CI #ci #decision
+## 2026-07-24: added Adam and flipped matmul loops to i-k-j #feature #milestone
 
-GCC, Clang, and Emscripten builds now pass
-`-Werror=deprecated-declarations`. Calls marked deprecated fail in regular,
-sanitizer, and WebAssembly builds.
+added the Adam optimizer (`optimizer_create_adam`) in C99 alongside SGD with momentum, and switched `tensor_matmul` from `i-j-k` to unit-stride `i-k-j` loops for better cache locality and SIMD auto-vectorization.
 
-## 2026-10-21: Replace the module map with a sentence #decision
+## 2026-05-13: GitHub rejected a Mermaid diagram that worked locally #incident
 
-The map was a straight include chain with one side branch and a Tensor box that had no edges. One sentence states the same include order, checked against the headers.
+architecture diagram rendered fine in local preview then broke on GitHub because GitHub's Mermaid parser choked on syntax the local editor accepted :/ good reminder to check how GitHub actually renders it before trusting local preview.
 
-## 2026-10-19: Redraw the module map as layers #decision
+## 2026-05-11: swapped Homebrew emscripten for standalone emsdk to drop icu4c@77 #pivot
 
-The module map is now one chain (Activation, Layer, Network, Optimizer, examples) with Loss feeding the examples and Tensor drawn as the base every module includes. The previous version spread six modules over four mostly empty lanes with a long Loss wire across them.
+`brew doctor` flagged a deprecated `icu4c@77`, dragged in by `emscripten -> yuicompressor -> icu4c@77`. switching toolchains to Zig, WASI SDK, or bare Clang would've meant rewriting ~240 `Module`/HEAP marshalling calls in the web demo, so i installed official emsdk in `~/emsdk`, dropped the Homebrew formula, and let `brew autoremove` clean up the rest. checked `make wasm` outputs were byte-identical first.
 
-## 2026-10-15: Redrew the README module map #decision
+## 2026-05-11: Linux CI caught four portability bugs macOS Clang hid #incident
 
-The first static diagram made every module look like the same card and used incoming-edge badges that were hard to interpret. The revised figure groups modules by role and shows nine selected direct include relationships without those badges. A source audit removed the false Loss-to-Optimizer link and added the actual Loss-to-Applications link. The figure now uses the web UI's blue and green tokens, square module frames, and a dark PNG paired with the light PNG. Both renders come from one editable HTML source in `docs/`.
+once the web demo landed, CI ran GCC with `-std=c99 -pedantic` on Ubuntu for the first time and caught four bugs macOS Clang had been hiding. `-lm` was listed before the source files so GNU ld dropped libm before seeing `exp`, `tanh`, and `log`, and under `-std=c99` glibc hides POSIX extensions like `M_PI` (in the Box-Muller sampler) and `clock_gettime` (in the benchmark).
 
-## 2026-10-13: Replace the README Mermaid diagram #decision
+fixed them cleanly without loosening flags: moved `-lm`, added a local `#ifndef M_PI` fallback, and used file-scoped `_POSIX_C_SOURCE` instead of throwing `-D_GNU_SOURCE` everywhere.
 
-The README now uses a static diagram with an editable HTML source at `docs/architecture.html`. PNG keeps the GitHub rendering consistent. The dependency graph retains all seven modules and all nine directed edges from the original Mermaid source. Ranked rows show how tensor math reaches layers, training, and applications; fan-in badges mark shared inputs.
+## 2026-05-11: caught a nasty test harness bug that made failures look like passes #incident
 
-## 2026-08-14: Accessible plain-English documentation update #decision
+same CI shakeout turned up an uglier bug in `test_harness.h`, counters were declared `static` at file scope so every translation unit got its own private copy. an `ASSERT_FAIL` in `test_tensor.c` incremented that file's counter while `RUN_TEST` in `test_main.c` checked its own zeroed counter, so failing assertions could report as passes :(
 
-Rewrote the README introduction, tagline, and feature descriptions to explain the zero-dependency neural network and reinforcement learning trader in plain English. Kept the C99 matrix benchmarks for readers who want the low-level details.
+GCC's `-Werror=unused-variable` finally exposed it. switched the header to `extern` declarations backed by one shared definition.
 
-## 2026-07-24 — Adam Optimizer Implementation and i-k-j Matmul Cache Locality #feature #milestone
+## 2026-05-11: shipped the in-browser WASM demo #milestone #decision
 
-Added the Adam optimizer (`optimizer_create_adam`) in C99 alongside SGD with momentum, including bias correction for the first and second moments. Changed `tensor_matmul` from `i-j-k` to unit-stride `i-k-j` loops to improve L1/L2 cache locality and SIMD auto-vectorization. The GCC and Clang checks reported no memory leaks, numerical gradient alignment, and 62 passing unit tests.
+put together the `web/` landing page so anyone can run the C examples right in their browser with no install. Emscripten compiles each example to a ~40KB WASM module running in a Web Worker and piping stdout to xterm.js, paired with asciinema recordings on Vercel :)
 
-## 2026-05-13 — Mermaid diagram wouldn't render on GitHub #incident
+## 2026-04-06: built the whole core framework in a day #milestone
 
-The architecture diagram looked fine locally but GitHub refused to render it. GitHub's Mermaid is stricter than most local previewers — it choked on syntax the editor had been forgiving about. Worth remembering that "renders in my editor" is not the bar; the bar is github.com.
-
-## 2026-05-11 — Replaced Homebrew emscripten with standalone emsdk to drop icu4c@77 #pivot
-
-`brew doctor`started nagging about a deprecated`icu4c@77`, and the chain turned out to be `emscripten → yuicompressor → icu4c@77`— Homebrew's emscripten formula drags in yuicompressor for JS minification, and that's the only thing still pinning the old ICU. Rather than chase a different C→WASM toolchain (Zig, WASI SDK, bare Clang all looked tempting but would've meant rewriting ~240`Module`/HEAP marshalling calls in the web demo for zero gain), the fix was just to swap the *source* of `emcc`: installed the official emsdk to `~/emsdk`and removed the brew formula, which let`brew autoremove`take yuicompressor and`icu4c@77`with it. Nice side effect — local now matches CI, which already builds via`mymindstorm/setup-emsdk`. Verified `make wasm` produces byte-identical artifacts before pulling the trigger.
-
-## 2026-05-11 — Linux CI surfaced four bugs macOS had been hiding #incident
-
-The day the web demo shipped, CI ran the native build on Ubuntu/gcc for the first time and immediately broke in four places — all of them latent the entire history of the project because macOS clang is lenient where glibc + `-std=c99 -pedantic`is not.`-lm`was placed *before* the source files, so GNU ld (left-to-right symbol resolution) threw libm away before it ever saw`exp`/`tanh`/`log`. `M_PI`(used in the Box-Muller sampler) is a POSIX extension glibc hides under`-std=c99`. So is `clock_gettime`in the benchmark. Fixed each at the source level rather than relaxing the global flags — a local`#ifndef M_PI`fallback and a file-scoped`_POSIX_C_SOURCE`instead of`-D_GNU_SOURCE` everywhere. Lesson banked: cross-compiler CI earns its keep; "works on my Mac" was masking real portability gaps.
-
-## 2026-05-11 — The test harness had been reporting failures as passes #incident
-
-The scariest find in the same CI shakeout: the test counters in `test_harness.h`were declared`static`at file scope, so every translation unit got its *own* private copy. An`ASSERT_FAIL`in`test_tensor.c`bumped test_tensor's counter, while`RUN_TEST`in`test_main.c`read test_main's always-zero copy. Net effect — a failing assertion could report as passed, and had been able to for the project's entire life. gcc's`-Werror=unused-variable`is what dragged it into the light. Fixed with the canonical`extern`-in-header + single-definition pattern. Genuinely unsettling that the green checkmarks meant less than we thought until this commit.
-
-## 2026-05-11 — Shipped the in-browser WASM demo #milestone #decision
-
-Stood up the `web/` landing site: every C example compiled to a ~40KB WASM module via Emscripten, each running in its own Web Worker with stdout piped through xterm.js, plus auto-playing asciinema recordings of the native binaries. The pitch is that a recruiter can run the exact same C — not a reimplementation — in their browser with one click, no install. Deployed as a pre-built static bundle on Vercel with cache headers for the WASM/cast assets. This is also where the project picked up its full repo baseline in one push: MIT license, CONTRIBUTING, theme-aware banner, badge row, OG/Twitter cards, Vercel Analytics + Speed Insights, and a three-layer test suite (unit + integration + E2E).
-
-## 2026-04-06 — Built the whole framework in a day, test-first #milestone
-
-The entire engine — tensors, activations, losses, dense layers, the sequential network, SGD-with-momentum — went in across a single day, each module landing with its tests alongside it (TDD throughout). On top of the core sat the four demos that define the project: an XOR sanity check, a performance benchmark, a numerical gradient verifier, a GARCH-style synthetic market generator, and the DQN trading agent that beats buy-and-hold. ~2,000 lines of C99, zero third-party dependencies, by design.
+built the core engine in a single day, writing tests right alongside tensors, activations, losses, dense layers, the sequential network, and SGD with momentum. wired up demos for XOR, a benchmark, a numerical gradient check, a GARCH-style synthetic market generator, and a DQN trader that beats buy-and-hold, all in ~2,000 lines of C99 with zero third-party dependencies :D
