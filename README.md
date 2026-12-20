@@ -48,7 +48,6 @@ Call `risk_reserve` before routing an order. A rejection leaves existing reserva
   <img src="assets/diagrams/risk-reservation.png" alt="The reservation check either rejects the order or reserves collateral. A confirmed fill releases the filled portion. A release call frees the remaining reservation." width="780">
 </picture>
 
-[Diagram source](assets/diagrams/risk-reservation.html)
 
 ## Code and specifications
 
