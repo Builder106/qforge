@@ -10,15 +10,15 @@ Implemented the Risk Limit Engine as a bounded, single-writer C99 component for 
 
 ## 2026-11-06: Enable POSIX.1-2008 and Darwin macros for pcap parser #fix
 
-In `src/pcap_parser.c`, defining `_POSIX_C_SOURCE 199309L` masked C99 `snprintf` in `<stdio.h>` under Apple Clang on macOS. Updated feature macros to `_POSIX_C_SOURCE 200809L` and defined `_DARWIN_C_SOURCE` so `clock_gettime`, `nanosleep`, and `snprintf` remain visible across macOS and Linux without implicit declaration errors.
+Apple Clang could not see C99 `snprintf` in `<stdio.h>` because `src/pcap_parser.c` defined `_POSIX_C_SOURCE 199309L`. Changed it to `_POSIX_C_SOURCE 200809L` and added `_DARWIN_C_SOURCE`. That keeps `clock_gettime`, `nanosleep`, and `snprintf` visible on macOS and Linux without implicit declaration errors.
 
 ## 2026-11-06: Mark unused endian helpers with unused attribute for Clang #fix
 
-In `src/pcap_parser.c`, several static inline byte-swap and endian conversion helpers (`pcap_be16`, `pcap_be32`, `pcap_be64`, `pcap_le16`, `pcap_le64`, `pcap_read_le64`) triggered `-Werror -Wunused-function` under Clang on strict `-Werror` builds. Defined `PCAP_UNUSED` (`__attribute__((unused))` under GCC/Clang) and annotated the static inline helpers to compile warning-free across all toolchains.
+Clang's strict `-Werror` build flagged unused static inline byte-swap and endian helpers in `src/pcap_parser.c`: `pcap_be16`, `pcap_be32`, `pcap_be64`, `pcap_le16`, `pcap_le64`, and `pcap_read_le64`. Added `PCAP_UNUSED` (`__attribute__((unused))` under GCC/Clang) to those helpers so they compile without warnings across the toolchains.
 
 ## 2026-11-06: Implement saturating unsigned prefix sums for AVX2 matching kernel #fix #perf
 
-In `src/simd_match.c`, the AVX2 batch matching kernel computed prefix sums with standard 32-bit addition (`_mm_add_epi32`), which wrapped modulo $2^{32}$ when maker order quantities summed past 4B, causing `test_simd_batch_matching_overflow` to fail. Added `mm_qadd_epu32` to provide unsigned saturating addition using vector minimums and bitwise overflow masking, matching the behavior of ARM NEON's `vqaddq_u32`.
+The AVX2 batch matcher in `src/simd_match.c` used `_mm_add_epi32` for prefix sums. Maker quantities above 4B wrapped modulo $2^{32}$ and failed `test_simd_batch_matching_overflow`. Added `mm_qadd_epu32` for unsigned saturating addition using vector minimums and an overflow mask, matching ARM NEON's `vqaddq_u32`.
 
 ## 2026-11-06: Nanosecond PCAP binary parser and exchange feed replay engine #feature #milestone #decision
 
@@ -60,11 +60,11 @@ The README now uses a static diagram with an editable HTML source at `docs/archi
 
 ## 2026-08-14: Accessible plain-English documentation update #decision
 
-Refactored the README introduction, tagline, and feature descriptions to highlight the zero-dependency neural network and reinforcement learning trader in plain English. Removed unnecessary technical shorthand and punctuation artifacts while keeping the low-level C99 matrix benchmarks intact for systems engineers.
+Rewrote the README introduction, tagline, and feature descriptions to explain the zero-dependency neural network and reinforcement learning trader in plain English. Kept the C99 matrix benchmarks for readers who want the low-level details.
 
 ## 2026-07-24 — Adam Optimizer Implementation and i-k-j Matmul Cache Locality #feature #milestone
 
-Implemented the Adam adaptive moment estimation optimizer (`optimizer_create_adam`) in C99, including first and second moment bias corrections alongside the existing SGD with momentum. Also changed `tensor_matmul` from `i-j-k` loops to unit-stride `i-k-j` iteration for better CPU L1/L2 cache locality and SIMD auto-vectorization. Verified zero memory leaks, numerical gradient alignment, and 62 passing unit tests across GCC and Clang.
+Added the Adam optimizer (`optimizer_create_adam`) in C99 alongside SGD with momentum, including bias correction for the first and second moments. Changed `tensor_matmul` from `i-j-k` to unit-stride `i-k-j` loops to improve L1/L2 cache locality and SIMD auto-vectorization. The GCC and Clang checks reported no memory leaks, numerical gradient alignment, and 62 passing unit tests.
 
 ## 2026-05-13 — Mermaid diagram wouldn't render on GitHub #incident
 
