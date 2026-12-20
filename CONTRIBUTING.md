@@ -93,7 +93,7 @@ The frontend (`web/`) uses vanilla JS without a bundler or framework.
 
 The DQN trader and XOR demos accept positional `argv`overrides so the web UI can pass user-tweaked values straight to`Module.callMain([...])`. To expose a new parameter (e.g., a new flag for `market_generator`):
 
-1. **C side:** Convert the existing `#define`to a local variable in`main()`and read`argv[N]`with`atoi`/`atof`, falling back to the default. Print "(overridden)" in the run header when the value differs from the compiled-in default — recruiters appreciate seeing what they actually ran.
+1. **C side:** Convert the existing `#define`to a local variable in`main()`and read`argv[N]`with`atoi`/`atof`, falling back to the default. Print "(overridden)" in the run header when the value differs from the compiled-in default.
 2. **Worker:** `web/worker.js`already forwards`args`to`Module.callMain(args.map(String))` — no change needed.
 3. **UI:** Add an `<input>`to the`tweak-panel`section of`web/index.html`. Register its id in `DEMOS[name].args`in`web/app.js`(the order must match the C-side`argv`parsing). Add the default to`TWEAK_DEFAULTS` so the reset button works.
 4. **Tests:** Add an integration test in `tests/integration/run.sh`that runs the binary with the new flag and greps for the resolved value. If the UI surface is non-trivial, add a Gherkin scenario in`e2e/features/03-tweak-hyperparameters.feature`.
@@ -149,8 +149,6 @@ Then bump `CAST_VERSION`in`web/app.js` so browsers fetch the new file instead of
 
 ## A few specific things to keep in mind
 
-- **No `Co-Authored-By: Claude` trailers** — commit messages attribute to the human author only.
-- **Don't add config for hypothetical future contributors.** No `.editorconfig`, no `.prettierrc`, no GitHub issue templates, no PR template, no code-of-conduct file unless the project genuinely needs them. Three contributors is a low number to design for.
 - **The unit-test count in `web/index.html`is checked manually.** If you add or remove tests, update`<strong>56</strong> unit tests passing` to match. There's no script for this — it's a deliberate forcing function to keep the page honest.
 - **Don't introduce `data-testid`attributes for the E2E suite.** All locators in`e2e/steps/page.steps.ts`go through`getByRole`/`getByLabel`/`getByText`. If a test can't find an element by accessible name, fix the element's labelling instead.
 
